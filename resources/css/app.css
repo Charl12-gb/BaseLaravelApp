@@ -1,0 +1,65 @@
+@import 'bootstrap/dist/css/bootstrap.min.css';
+
+:root {
+    --app-bg: #f4f7fb;
+    --app-panel: #ffffff;
+    --app-primary: #0d6efd;
+    --app-primary-soft: #e9f2ff;
+    --app-accent: #198754;
+    --app-accent-soft: #eaf7f0;
+    --app-border: #dfe6ef;
+    --app-text: #1f2937;
+    --app-muted: #6b7280;
+}
+
+body {
+    min-height: 100vh;
+    background:
+        radial-gradient(circle at top right, rgba(13, 110, 253, 0.10), transparent 28%),
+        linear-gradient(180deg, #f8fbff 0%, var(--app-bg) 100%);
+    color: var(--app-text);
+}
+
+.app-shell {
+    min-height: 100vh;
+}
+
+.navbar.bg-primary {
+    background: linear-gradient(135deg, #0b5ed7 0%, #084298 100%) !important;
+}
+
+.card {
+    border-radius: 1rem;
+}
+
+.stat-card {
+    overflow: hidden;
+}
+
+.stat-card-primary {
+    background: linear-gradient(135deg, rgba(13, 110, 253, 0.16), rgba(13, 110, 253, 0.02));
+}
+
+.stat-card-accent {
+    background: linear-gradient(135deg, rgba(25, 135, 84, 0.16), rgba(25, 135, 84, 0.02));
+}
+
+.stat-card-light {
+    background: linear-gradient(135deg, rgba(255, 193, 7, 0.18), rgba(255, 193, 7, 0.03));
+}
+
+.detail-box {
+    padding: 1rem;
+    border: 1px solid var(--app-border);
+    border-radius: 0.9rem;
+    background-color: rgba(255, 255, 255, 0.65);
+}
+
+.table > :not(caption) > * > * {
+    padding-top: 1rem;
+    padding-bottom: 1rem;
+}
+
+.text-secondary {
+    color: var(--app-muted) !important;
+}
