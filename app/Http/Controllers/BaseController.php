@@ -97,4 +97,17 @@ class BaseController extends Controller
             ->route('bases.index')
             ->with('success', 'L\'element a ete supprime avec succes.');
     }
+
+    /**
+     * Page unique permettant de gerer les Base via AJAX.
+     * Le controleur ne fait que charger la liste des utilisateurs ;
+     * tout le reste (liste, creation, edition, suppression) est gere
+     * cote client via le module resources/js/ajax.js.
+     */
+    public function ajaxPage(): View
+    {
+        $users = User::orderBy('name')->get(['id', 'name']);
+
+        return view('bases.ajax', compact('users'));
+    }
 }

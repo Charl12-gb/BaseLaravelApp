@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Template CRUD Laravel')</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
@@ -23,6 +24,9 @@
                         </li>
                         <li class="nav-item">
                             <a class="nav-link {{ request()->routeIs('bases.create') ? 'active' : '' }}" href="{{ route('bases.create') }}">Creer</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {{ request()->routeIs('bases.ajax') ? 'active' : '' }}" href="{{ route('bases.ajax') }}">Bases (AJAX)</a>
                         </li>
                     </ul>
 

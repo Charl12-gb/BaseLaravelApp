@@ -17,6 +17,7 @@ Il est pensé pour être suivi par un débutant, de zéro.
 7. [Créer les vues](#7-créer-les-vues)
 8. [Activer la protection par connexion](#8-activer-la-protection-par-connexion)
 9. [Gérer l'upload d'un fichier](#9-gérer-lupload-dun-fichier)
+10. [Système AJAX (DB + sessions sans rechargement)](#10-système-ajax-db--sessions-sans-rechargement)
 
 ---
 
@@ -41,11 +42,20 @@ npm run build
 # Créer les tables en base de données
 php artisan migrate
 
+# Peupler la table users (admin + utilisateurs de test)
+php artisan db:seed --class=UserSeeder
+# ou tous les seeders d'un coup :
+php artisan db:seed
+
 # Démarrer le serveur local
 php artisan serve
 ```
 
 Ouvre ensuite `http://127.0.0.1:8000` dans le navigateur.
+
+> **Compte de test créé par le seeder :**
+> - Email : `admin@example.com`
+> - Mot de passe : `password`
 
 ---
 
@@ -513,6 +523,11 @@ php artisan migrate
 # Annuler la dernière migration
 php artisan migrate:rollback
 
+# Peupler la base (utilisateurs de test, admin@example.com / password)
+php artisan db:seed
+php artisan db:seed --class=UserSeeder    # un seul seeder
+php artisan migrate:fresh --seed          # vide tout puis re-seed
+
 # Voir toutes les routes
 php artisan route:list
 
@@ -541,3 +556,188 @@ php artisan serve
 > 4. Copier et adapter `BaseController`
 > 5. Copier et adapter les routes dans `web.php`
 > 6. Copier et adapter les vues du dossier `bases/`
+
+---
+
+## 10. Système AJAX (DB + sessions sans rechargement)
+
+Ce template embarque un **système AJAX clé en main** qui permet de communiquer avec la
+base de données et la session **sans recharger la page**.
+
+### 10.1 Composants
+
+| Couche | Fichier | Rôle |
+|---|---|---|
+| Backend | `app/Http/Controllers/AjaxController.php` | Endpoints JSON (recherche, select dépendant, session, CRUD `Base`) |
+| Routes  | `routes/web.php` (groupe `prefix('ajax')`) | URLs `/ajax/...` |
+| Frontend | `resources/js/ajax.js` | Helpers `Ajax.get/post/put/delete`, `Session.get/set/forget`, select dépendant |
+| Layout | `resources/views/layouts/app.blade.php` | Balise `<meta name="csrf-token">` (obligatoire) |
+| Démo | `resources/views/bases/ajax.blade.php` (route `/bases-ajax`) | Page unique CRUD AJAX complète |
+
+Toutes les réponses du backend suivent **la même structure** :
+
+```json
+{ "ok": true, "message": "...", "data": ..., "errors": null }
+```
+
+Le helper renvoie cet objet tel quel (y compris en cas d'erreur 422 de validation),
+ce qui simplifie énormément la gestion côté JS.
+
+### 10.2 Exemple A — Envoyer des données vers la DB
+
+```html
+<form id="my-form">
+    <input name="name" required>
+    <textarea name="description" required></textarea>
+    <select name="user_id" required>...</select>
+    <button>Enregistrer</button>
+</form>
+
+<script>
+document.querySelector('#my-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target;
+
+    const res = await Ajax.post('/ajax/bases', {
+        name:        form.name.value,
+        description: form.description.value,
+        user_id:     form.user_id.value,
+    });
+
+    if (res.ok) {
+        alert('Créé : id ' + res.data.id);
+        form.reset();
+    } else {
+        // res.errors contient { name: ['...'], description: ['...'], ... }
+        console.warn(res.errors);
+    }
+});
+</script>
+```
+
+> Le token CSRF est ajouté automatiquement par `ajax.js` (lit la balise
+> `<meta name="csrf-token">` du layout).
+
+### 10.3 Exemple B — Recherche dynamique (debounce)
+
+```html
+<input type="search" id="q" placeholder="Rechercher...">
+<ul id="results"></ul>
+
+<script>
+let timer;
+document.querySelector('#q').addEventListener('input', (e) => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+        const res = await Ajax.get('/ajax/users/search', { q: e.target.value });
+        document.querySelector('#results').innerHTML = res.data
+            .map(u => `<li>${u.name} — ${u.email}</li>`)
+            .join('');
+    }, 250); // attend 250ms après la dernière frappe
+});
+</script>
+```
+
+### 10.4 Exemple C — Select dépendant d'un autre select
+
+**Méthode déclarative (recommandée)** — aucun JS à écrire, juste des attributs `data-*` :
+
+```html
+{{-- Parent : la liste des utilisateurs --}}
+<select id="user_id">
+    <option value="">-- choisir un utilisateur --</option>
+    @foreach ($users as $u)
+        <option value="{{ $u->id }}">{{ $u->name }}</option>
+    @endforeach
+</select>
+
+{{-- Enfant : se recharge automatiquement quand le parent change --}}
+<select id="base_id"
+        data-depends-on="#user_id"
+        data-source-url="/ajax/bases/by-user"
+        data-source-param="user_id"
+        data-placeholder="-- choisir une base --">
+</select>
+```
+
+Le module `ajax.js` détecte tous les `select[data-depends-on]` au chargement de la page
+et écoute le `change` du parent pour recharger les options de l'enfant via l'URL fournie.
+L'endpoint doit renvoyer un tableau d'objets `{ id, name }`.
+
+**Méthode manuelle** (si besoin de logique custom) :
+
+```html
+<script>
+document.querySelector('#user_id').addEventListener('change', async (e) => {
+    const res = await Ajax.get('/ajax/bases/by-user', { user_id: e.target.value });
+    const select = document.querySelector('#base_id');
+    select.innerHTML = '<option value="">-- choisir --</option>' +
+        res.data.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+});
+</script>
+```
+
+### 10.5 Exemple D — Lire / écrire / supprimer une session
+
+```html
+<button id="set-dark">Activer le thème sombre</button>
+<button id="get-theme">Lire le thème courant</button>
+<button id="forget-theme">Oublier la préférence</button>
+
+<script>
+document.querySelector('#set-dark').onclick = async () => {
+    const res = await Session.set('theme', 'dark');
+    console.log(res.message);  // "Session mise a jour."
+};
+
+document.querySelector('#get-theme').onclick = async () => {
+    const res = await Session.get('theme');
+    alert(res.data.theme ?? 'aucun');
+};
+
+document.querySelector('#forget-theme').onclick = async () => {
+    await Session.forget('theme');
+};
+</script>
+```
+
+Récupération côté Blade / contrôleur :
+
+```php
+$theme = session('theme', 'light');   // 'dark' ou 'light' selon ce qui a été mis via AJAX
+```
+
+### 10.6 Page de démonstration complète
+
+Une page unique illustre **tout** le système : création, édition, suppression, recherche,
+filtre, et préférence de session — **sans aucun rechargement**.
+
+- URL : **`/bases-ajax`** (lien "Bases (AJAX)" dans la barre de navigation)
+- Vue : [resources/views/bases/ajax.blade.php](resources/views/bases/ajax.blade.php)
+- Cohabite avec le CRUD classique (`/bases`, `/bases/creer`, ...) qui reste inchangé.
+
+### 10.7 Liste complète des endpoints AJAX
+
+| Méthode | URL | Rôle |
+|---|---|---|
+| GET    | `/ajax/users/search?q=...`         | Rechercher des utilisateurs (limite 20) |
+| GET    | `/ajax/bases/by-user?user_id=...`  | Lister les bases d'un utilisateur (select dépendant) |
+| GET    | `/ajax/session?key=...`            | Lire une clé (ou tout si `key` omis) |
+| POST   | `/ajax/session`                    | Enregistrer `{key, value}` |
+| DELETE | `/ajax/session`                    | Supprimer une clé `{key}` |
+| GET    | `/ajax/bases?q=&user_id=`          | Lister les bases (avec filtres) |
+| POST   | `/ajax/bases`                      | Créer une base |
+| PUT    | `/ajax/bases/{base}`               | Modifier une base |
+| DELETE | `/ajax/bases/{base}`               | Supprimer une base |
+
+### 10.8 Étendre le système à un nouveau modèle
+
+Pour ajouter des endpoints AJAX pour `NomModel` :
+
+1. Ajoute des méthodes dans `AjaxController` (copie celles de `basesIndex/Store/Update/Destroy`).
+2. Ajoute les routes dans le groupe `prefix('ajax')` de `routes/web.php`.
+3. Côté JS, appelle simplement `Ajax.post('/ajax/nom-models', { ... })`.
+
+> **Sécurité** : les endpoints utilisent le middleware `web` par défaut, donc
+> CSRF + sessions actifs. Pour exiger l'authentification, encadre le groupe
+> `prefix('ajax')` par `Route::middleware('auth')->group(...)`.
